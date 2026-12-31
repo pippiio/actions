@@ -1,0 +1,58 @@
+---
+name: Setup IaC
+description: Install OpenTofu or Terraform using tenv
+
+inputs:
+  working-directory:
+    description: Directory used for version detection
+    default: "."
+
+  tool:
+    description: IaC tool (tofu or tf)
+    default: tofu
+
+  version:
+    description: Explicit tool version
+    default: ""
+
+runs:
+  using: composite
+  steps:
+    - name: Install tenv
+      shell: bash
+      run: brew install tenv
+
+    - name: Install IaC tool
+      shell: bash
+      working-directory: ${{ inputs.working-directory }}
+      env:
+        TOOL: ${{ inputs.tool }}
+        VERSION: ${{ inputs.version }}
+      run: |
+        set -euo pipefail
+
+        case "$TOOL" in
+          tf|tofu) ;;
+          *)
+            echo "::error::Unsupported tool: $TOOL"
+            exit 1
+            ;;
+        esac
+
+        if [[ -n "$VERSION" ]]; then
+          tenv "$TOOL" install "$VERSION"
+          tenv "$TOOL" use "$VERSION"
+        else
+          tenv "$TOOL" install
+        fi
+
+    - name: Verify installation
+      shell: bash
+      working-directory: ${{ inputs.working-directory }}
+      env:
+        TOOL: ${{ inputs.tool }}
+      run: |
+        case "$TOOL" in
+          tofu) tofu version ;;
+          tf) terraform version ;;
+        esac
