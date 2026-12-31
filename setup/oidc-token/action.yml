@@ -1,0 +1,45 @@
+---
+name: generate-oidc-token
+description: Generate a GitHub OIDC token and store it in a file
+
+inputs:
+  audience:
+    description: OIDC token audience
+    required: true
+
+  token-file:
+    description: Destination path for the OIDC token
+    required: false
+    default: /tmp/web_identity_token_file
+
+outputs:
+  token-file:
+    description: Path to the generated OIDC token file
+    value: ${{ steps.oidc.outputs.token-file }}
+
+runs:
+  using: composite
+  steps:
+    - name: Generate OIDC token
+      id: oidc
+      shell: bash
+      env:
+        AUDIENCE: ${{ inputs.audience }}
+        TOKEN_FILE: ${{ inputs.token-file }}
+      run: |
+        set -euo pipefail
+        umask 077
+
+        token="$(curl --fail --silent --show-error \
+          --get \
+          --data-urlencode "audience=${AUDIENCE}" \
+          -H "Authorization: bearer ${ACTIONS_ID_TOKEN_REQUEST_TOKEN}" \
+          "${ACTIONS_ID_TOKEN_REQUEST_URL}" \
+          | jq -er '.value')"
+
+        echo "::add-mask::$token"
+
+        install -m 0600 /dev/null "$TOKEN_FILE"
+        printf '%s' "$token" > "$TOKEN_FILE"
+
+        echo "token-file=$TOKEN_FILE" >> "$GITHUB_OUTPUT"
