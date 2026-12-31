@@ -1,0 +1,79 @@
+---
+name: Test TF IaC module
+description: Execute native Terraform or OpenTofu module tests
+
+inputs:
+  tool:
+    description: IaC tool (tofu or tf)
+    default: tofu
+
+  working-directory:
+    description: Module root directory
+    default: "."
+
+  test-directory:
+    description: Test directory relative to the module root
+    default: tests/contract
+
+  artifact-name:
+    description: Name of the test report artifact
+    default: tf-test-results
+
+  verbose:
+    description: Enable verbose test output
+    default: "false"
+
+runs:
+  using: composite
+  steps:
+    - name: Test module
+      shell: bash
+      working-directory: ${{ inputs.working-directory }}
+      env:
+        TOOL: ${{ inputs.tool }}
+        TEST_DIRECTORY: ${{ inputs.test-directory }}
+        VERBOSE: ${{ inputs.verbose }}
+        TF_IN_AUTOMATION: "true"
+        TF_INPUT: "false"
+      run: |
+        set -euo pipefail
+
+        case "$TOOL" in
+          tofu) cli=tofu ;;
+          tf) cli=terraform ;;
+          *)
+            echo "::error::Unsupported tool: $TOOL"
+            exit 1
+            ;;
+        esac
+
+        if [[ ! -d "$TEST_DIRECTORY" ]]; then
+          echo "::error::Test directory not found: $TEST_DIRECTORY"
+          exit 1
+        fi
+
+        "$cli" init \
+          -backend=false \
+          -input=false \
+          -no-color \
+          -test-directory="$TEST_DIRECTORY"
+
+        args=(
+          "-test-directory=$TEST_DIRECTORY"
+          "-no-color"
+        )
+
+        if [[ "$VERBOSE" == "true" ]]; then
+          args+=("-verbose")
+        fi
+
+        "$cli" test "${args[@]}" -junit-xml="${RUNNER_TEMP}/test-results.xml"
+
+    - name: Upload test results
+      if: always()
+      uses: actions/upload-artifact@v4
+      with:
+        name: test-results
+        path: ${{ runner.temp }}/test-results.xml
+        retention-days: 30
+        if-no-files-found: warn
