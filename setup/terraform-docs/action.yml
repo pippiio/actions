@@ -1,0 +1,55 @@
+---
+name: Setup terraform-docs
+description: Install terraform-docs CLI
+
+inputs:
+  version:
+    description: terraform-docs version
+    required: false
+    default: "0.25.1"
+
+runs:
+  using: composite
+  steps:
+    - name: Install terraform-docs
+      shell: bash
+      env:
+        VERSION: ${{ inputs.version }}
+        OS: ${{ runner.os }}
+        ARCH: ${{ runner.arch }}
+      run: |
+        set -euo pipefail
+
+        case "$OS" in
+          Linux) os=linux ;;
+          macOS) os=darwin ;;
+          *) exit 1 ;;
+        esac
+
+        case "$ARCH" in
+          X64) arch=amd64 ;;
+          ARM64) arch=arm64 ;;
+          *) exit 1 ;;
+        esac
+
+        archive="terraform-docs-v${VERSION}-${os}-${arch}.tar.gz"
+        url="https://github.com/terraform-docs/terraform-docs/releases/download/v${VERSION}"
+
+        tmp_dir="$(mktemp -d)"
+        bin_dir="${RUNNER_TEMP}/terraform-docs/bin"
+
+        mkdir -p "$bin_dir"
+
+        curl --fail --silent --show-error --location \
+          "${url}/${archive}" \
+          --output "${tmp_dir}/${archive}"
+
+        tar -xzf "${tmp_dir}/${archive}" -C "$tmp_dir"
+        install -m 0755 "${tmp_dir}/terraform-docs" "$bin_dir"
+
+        echo "$bin_dir" >> "$GITHUB_PATH"
+        rm -rf "$tmp_dir"
+
+    - name: Verify installation
+      shell: bash
+      run: terraform-docs --version
